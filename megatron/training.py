@@ -851,10 +851,6 @@ def evaluate(forward_step_func,
     """Evaluation."""
     args = get_args()
 
-    if args.vision_pretraining and args.vision_pretraining_type == "dino":
-        from megatron.model.vision.knn_monitor import compute_feature_bank
-        compute_feature_bank(model)
-
     # Turn on evaluation mode which disables dropout.
     for model_module in model:
         model_module.eval()

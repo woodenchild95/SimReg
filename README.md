@@ -2,7 +2,7 @@
 
 This repository builds on Megatron-LLaMA to pretrain 350M, 1.3B, 3B, and 7B LLaMA models with SimReg.
 
-The four SimReg launchers demonstrate standard data-parallel pretraining with one full model replica per GPU. This demo does not yet support large-scale training with expert parallelism (EP), pipeline parallelism (PP), or tensor parallelism (TP).
+The four launchers use `torchrun` for data-parallel training on one or more nodes. Each GPU holds a full model replica. This demo does not yet support tensor parallelism (TP), pipeline parallelism (PP), or expert parallelism (EP).
 
 ## 1. Environment setup
 
@@ -23,7 +23,7 @@ The launchers enable FlashAttention by default and require its 1.x API. Keep `US
 
 ## 2. Data paths
 
-Replace the three example paths and set the GPU count for your machine.
+Replace the three paths. On each node, set `GPUS_PER_NODE` to the number of visible GPUs. Use the same GPU count on every node.
 
 ```bash
 export TOKENIZER_PATH="pathtotokenizer"
@@ -36,13 +36,15 @@ export USE_FLASH_ATTN=0
 | Variable | Value |
 |---|---|
 | `TOKENIZER_PATH` | Local directory containing the Hugging Face tokenizer used to encode the data. |
-| `DATA_PATH` | Shared filename prefix of the Megatron mmap files. Omit the `.bin` and `.idx` extensions. |
+| `DATA_PATH` | Common filename prefix of the Megatron mmap files. Omit the `.bin` and `.idx` extensions. |
 | `OUTPUT_DIR` | Parent directory for checkpoints and logs. |
 | `GPUS_PER_NODE` | Number of GPUs to use on each node. |
 
 ## 3. Pretraining
 
-Run one of the following commands from the repository root. The first argument sets the temperature $\tau$ (`--sim-temperature`) and the second sets the regularization weight $\lambda$ (`--sim-regcoef`). Set $\lambda=0$ for a cross-entropy-only objective.
+For a single node, run one command from the repository root. The first argument sets the temperature $\tau$ (`--sim-temperature`) and the second sets the regularization weight $\lambda$ (`--sim-regcoef`). Set $\lambda=0$ for a cross-entropy-only objective.
+
+The presets share `examples/LLaMA/_launch.bash`. By default, each run starts from scratch with W&B disabled. Set `RESUME=1` to load an existing checkpoint for the same run.
 
 ### LLaMA-350M
 
@@ -68,16 +70,34 @@ bash examples/LLaMA/train_simreg_3b.sh 0.01 20
 bash examples/LLaMA/train_simreg_7b.sh 0.01 20
 ```
 
-| Model | Layers | Hidden size | Heads | Global batch size | Peak learning rate | τ | λ |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 350M | 24 | 1024 | 16 | 512 | 4e-4 | 0.01 | 10 |
-| 1.3B | 24 | 2048 | 32 | 2048 | 3e-4 | 0.01 | 10 |
-| 3B | 26 | 3072 | 32 | 2048 | 3e-4 | 0.01 | 20 |
-| 7B | 32 | 4096 | 32 | 2048 | 3e-4 | 0.01 | 20 |
+| Model | Layers | Hidden size | Heads | Microbatch per GPU | Global batch | Peak LR | τ | λ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 350M | 24 | 1024 | 16 | 16 | 512 | 4e-4 | 0.01 | 10 |
+| 1.3B | 24 | 2048 | 32 | 8 | 2048 | 3e-4 | 0.01 | 10 |
+| 3B | 26 | 3072 | 32 | 1 | 2048 | 3e-4 | 0.01 | 20 |
+| 7B | 32 | 4096 | 32 | 1 | 2048 | 3e-4 | 0.01 | 20 |
 
 All four presets use a sequence length of 2,048 and train for 12,500 steps with AdamW and AdaGC. The learning rate increases linearly for 2,000 steps, then follows a cosine decay schedule.
 
-**Other entry points.** The original GPT, BERT, T5, RETRO, ICT, and vision scripts are included for reference. Their `forward_step` functions accept only `data_iterator` and `model`. The shared training loop also passes [`reg_coef`](megatron/training.py#L114) and [`token_idx`](megatron/core/pipeline_parallel/schedules.py#L221), so these scripts require an interface change before they can run.
+### Multi-node training
+
+Configure the paths on every node. Use identical tokenizers and data. Each node's local rank 0 creates index maps next to `DATA_PATH`. Use a writable local directory on each node. If the data is shared, symlink the `.bin` and `.idx` files into separate local directories and point `DATA_PATH` at the local prefix. For checkpoint recovery, all nodes need access to the same checkpoint files.
+
+Run the same model once on each node. For two nodes with eight GPUs each, replace `node0.example.com` with a reachable address for node 0 and use the same port on both.
+
+```bash
+# Run on both nodes
+export NNODES=2 GPUS_PER_NODE=8
+export MASTER_ADDR=node0.example.com MASTER_PORT=29500
+
+# Run on node 0 only
+NODE_RANK=0 bash examples/LLaMA/train_simreg_1.3b.sh 0.01 10
+
+# Run on node 1 only
+NODE_RANK=1 bash examples/LLaMA/train_simreg_1.3b.sh 0.01 10
+```
+
+For 1.3B, 3B, or 7B on 32 nodes, set `NNODES=32` and assign ranks 0 through 31. The global batch must be divisible by `NNODES × GPUS_PER_NODE × MICRO_BATCH_SIZE`. For 350M on 32 eight-GPU nodes, set `MICRO_BATCH_SIZE=2` to keep the global batch at 512. Use `DRY_RUN=1` to print the command without launching workers.
 
 ## 4. SimReg
 
