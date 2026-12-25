@@ -1,6 +1,6 @@
 # SimReg for LLaMA Pretraining
 
-This repository builds on Megatron-LLaMA to pretrain 350M, 1.3B, 3B, and 7B LLaMA models with SimReg.
+This repository was streamlined from our original Megatron-LLaMA-based codebase with the assistance of GPT-6.3, retaining only the components necessary for LLaMA pretraining with SimReg.
 
 The four launchers use `torchrun` for data-parallel training on one or more nodes. Each GPU holds a full model replica. This demo does not yet support tensor parallelism (TP), pipeline parallelism (PP), or expert parallelism (EP).
 
@@ -44,38 +44,15 @@ export USE_FLASH_ATTN=0
 
 For a single node, run one command from the repository root. The first argument sets the temperature $\tau$ (`--sim-temperature`) and the second sets the regularization weight $\lambda$ (`--sim-regcoef`). Set $\lambda=0$ for a cross-entropy-only objective.
 
-The presets share `examples/LLaMA/_launch.bash`. By default, each run starts from scratch with W&B disabled. Set `RESUME=1` to load an existing checkpoint for the same run.
+The presets share `examples/LLaMA/_launch.bash`. By default, each run starts from scratch with W&B disabled. Set `RESUME=1` to load an existing checkpoint for the same run. For instance,
 
 ### LLaMA-350M
+
+# Usage: bash <training_script> [temperature] [lambda]
 
 ```bash
 bash examples/LLaMA/train_simreg_350m.sh 0.01 10
 ```
-
-### LLaMA-1.3B
-
-```bash
-bash examples/LLaMA/train_simreg_1.3b.sh 0.01 10
-```
-
-### LLaMA-3B
-
-```bash
-bash examples/LLaMA/train_simreg_3b.sh 0.01 20
-```
-
-### LLaMA-7B
-
-```bash
-bash examples/LLaMA/train_simreg_7b.sh 0.01 20
-```
-
-| Model | Layers | Hidden size | Heads | Microbatch per GPU | Global batch | Peak LR | τ | λ |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 350M | 24 | 1024 | 16 | 16 | 512 | 4e-4 | 0.01 | 10 |
-| 1.3B | 24 | 2048 | 32 | 8 | 2048 | 3e-4 | 0.01 | 10 |
-| 3B | 26 | 3072 | 32 | 1 | 2048 | 3e-4 | 0.01 | 20 |
-| 7B | 32 | 4096 | 32 | 1 | 2048 | 3e-4 | 0.01 | 20 |
 
 All four presets use a sequence length of 2,048 and train for 12,500 steps with AdamW and AdaGC. The learning rate increases linearly for 2,000 steps, then follows a cosine decay schedule.
 
