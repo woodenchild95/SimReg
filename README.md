@@ -48,9 +48,8 @@ The presets share `examples/LLaMA/_launch.bash`. By default, each run starts fro
 
 ### LLaMA-350M
 
-# Usage: bash <training_script> [temperature] [lambda]
-
 ```bash
+# Usage: bash <training_script> [temperature] [lambda]
 bash examples/LLaMA/train_simreg_350m.sh 0.01 10
 ```
 
