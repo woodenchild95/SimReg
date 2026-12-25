@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# LLaMA 350M preset, SimReg Tables 5, 6 and 8.
+set -euo pipefail
+
+MODEL_SIZE=350m
+NUM_LAYERS=24
+NUM_HEADS=16
+HIDDEN_SIZE=1024
+FFN_SIZE=2371
+MICRO_BATCH_SIZE=${MICRO_BATCH_SIZE:-16}
+GLOBAL_BATCH_SIZE=${GLOBAL_BATCH_SIZE:-512}
+LR=4e-4
+MIN_LR=4e-5
+DEFAULT_COEF=10
+SAVE_INTERVAL=${SAVE_INTERVAL:-2500}
+DISTRIBUTED_OPTIMIZER=0
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/_launch.bash"

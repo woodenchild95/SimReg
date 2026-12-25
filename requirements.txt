@@ -1,0 +1,15 @@
+# Install CUDA PyTorch and build NVIDIA Apex as described in README.md.
+# FlashAttention and Weights & Biases are optional.
+numpy==1.26.4
+pybind11>=2.10
+six
+regex
+protobuf>=3.20.3
+tensorboard
+transformers==4.46.3
+sentencepiece
+nltk
+einops
+packaging
+ninja
+psutil

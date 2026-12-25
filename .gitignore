@@ -1,0 +1,46 @@
+# Local caches and native extensions
+__pycache__/
+*.py[cod]
+*.so
+*.o
+*.egg-info/
+build/
+dist/
+.coverage*
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+__MACOSX/
+*~
+.venv/
+
+# Credentials and local settings
+.env
+.env.*
+.netrc
+.pypirc
+.huggingface/
+.cache/
+wandb/
+wandb-*/
+*.pem
+*.key
+
+# Local inputs and training artifacts
+/data/
+/output/
+/outputs/
+/runs/
+/checkpoints/
+/checkpoint/
+/tensorboard/
+/eval_out/
+/pathto*/
+*.bin
+*.idx
+*.npy
+*.pt
+*.pth
+*.safetensors
+*.log
+events.out.tfevents.*

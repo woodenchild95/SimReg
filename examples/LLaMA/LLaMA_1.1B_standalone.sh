@@ -1,0 +1,123 @@
+#!/bin/bash
+
+# Single-node launching
+# follow the LLaMA_13_standalone.sh to build LLaMA_7B_standalone.sh
+
+# Change for multinode configuration
+GPUS_PER_NODE="${GPUS_PER_NODE:-2}"
+MASTER_ADDR="${MASTER_ADDR:-localhost}"
+MASTER_PORT="${MASTER_PORT:-6000}"
+NNODES="${NNODES:-1}"
+NODE_RANK="${NODE_RANK:-0}"
+WORLD_SIZE=$(($GPUS_PER_NODE*$NNODES))
+
+TP_SIZE=1
+PP_SIZE=1
+MICRO_BATCH_SIZE=1
+# The int is the number of micro steps of gradient accumulation
+# GLOBAL_BATCH_SIZE=$((($WORLD_SIZE * $MICRO_BATCH_SIZE) / ($TP_SIZE * $PP_SIZE) * 128))
+GLOBAL_BATCH_SIZE=256
+
+JOB_NAME="LLaMA_tp${TP_SIZE}_pp${PP_SIZE}_mbs${MICRO_BATCH_SIZE}_gpus${WORLD_SIZE}"
+
+# clip_mode choices=['global_norm_clip', 'global_adaptive_norm_clip', 'tensor_wise_adaptive_norm_clip']
+CLIP_MODE=tensor_wise_adaptive_norm_clip
+EXP_NAME=baseline_lr_1e-3
+
+CLIP_RATIO=1.03
+
+ROOT_DIR=./
+OUTPUT_DIR="${OUTPUT_DIR:-pathtooutput}"
+RUN_DIR="$OUTPUT_DIR/llama_1.1b_standalone_$EXP_NAME"
+LOAD_CHECKPOINT_PATH="${LOAD_CHECKPOINT_PATH:-$RUN_DIR/checkpoints}"
+SAVE_CHECKPOINT_PATH="${SAVE_CHECKPOINT_PATH:-$RUN_DIR/checkpoints}"
+TENSORBOARD_DIR="${TENSORBOARD_DIR:-$RUN_DIR/tensorboard}"
+TOKENIZER_PATH="${TOKENIZER_PATH:-pathtotokenizer}"
+DATASET="${DATA_PATH:-pathtodataset/train_text_document}"
+
+mkdir -p $TENSORBOARD_DIR
+
+# 8750 step stop
+
+TRAIN_ITERS=250000
+EVAL_ITERS=10
+EVAL_INTERVAL=100
+SAVE_INTERVAL=500
+LOG_INTERVAL=1
+
+# Adjust the `--init-method-std` according to `--hidden-size` for scaled init in 'Spike no More'.
+INIT_METHOD_STD=0.01   # default: 0.01
+
+DISTRIBUTED_ARGS="
+    --nproc_per_node $GPUS_PER_NODE \
+    --nnodes $NNODES \
+    --node_rank $NODE_RANK \
+    --master_addr $MASTER_ADDR \
+    --master_port $MASTER_PORT
+"
+
+# Setting --tensorboard-queue-size to 1 significantly slows down the training
+options=" \
+    --sequence-parallel \
+        --tensor-model-parallel-size ${TP_SIZE} \
+        --pipeline-model-parallel-size ${PP_SIZE} \
+    --num-layers 22 \
+        --hidden-size 2048 \
+        --num-attention-heads 32 \
+        --seq-length 2048 \
+        --max-position-embeddings 2048 \
+        --no-position-embedding \
+        --use-rotary-position-embeddings \
+        --swiglu \
+        --ffn-hidden-size 5461 \
+        --disable-bias-linear \
+        --RMSNorm \
+        --attention-dropout 0 \
+        --hidden-dropout 0 \
+        --layernorm-epsilon 1e-6 \
+        --causal-lm \
+    --tokenizer-type PretrainedFromHF \
+        --tokenizer-name-or-path $TOKENIZER_PATH \
+        --make-vocab-size-divisible-by 1 \
+    --init-method-std $INIT_METHOD_STD \
+    --micro-batch-size ${MICRO_BATCH_SIZE} \
+        --global-batch-size ${GLOBAL_BATCH_SIZE} \
+    --train-iters ${TRAIN_ITERS} \
+    --lr 1e-3 \
+        --lr-decay-iters 33000 \
+        --lr-warmup-iters 2000 \
+        --min-lr 1e-4 \
+        --override-opt_param-scheduler \
+        --lr-decay-style cosine \
+    --adam-beta1 0.9 \
+        --adam-beta2 0.95 \
+        --clip-grad 1.0 \
+        --weight-decay 0.1 \
+        --use-distributed-optimizer \
+        --reduce-bucket-size=2e8 \
+        --no-gradient-accumulation-fusion \
+    --dataloader-type cyclic \
+        --data-impl mmap \
+        --data-path ${DATASET} \
+        --split 98,2,0 \
+    --eval-interval ${EVAL_INTERVAL} \
+        --eval-iters ${EVAL_ITERS} \
+    --save-interval ${SAVE_INTERVAL} \
+        --save ${SAVE_CHECKPOINT_PATH} \
+    --load ${LOAD_CHECKPOINT_PATH} \
+        --no-load-optim \
+    --log-interval ${LOG_INTERVAL} \
+    --tensorboard-dir ${TENSORBOARD_DIR} \
+        --tensorboard-queue-size 1000 \
+        --log-timers-to-tensorboard \
+        --log-batch-size-to-tensorboard \
+        --log-validation-ppl-to-tensorboard \
+    --job-name ${JOB_NAME} \
+    --bf16 \
+    --recompute-activations \
+        --recompute-granularity selective \
+    --use-flash-attn \
+    --clip-mode ${CLIP_MODE} \
+        --clip-ratio ${CLIP_RATIO}"
+
+torchrun $DISTRIBUTED_ARGS pretrain_llama.py ${options} | tee -a ${TENSORBOARD_DIR}/${JOB_NAME}.log

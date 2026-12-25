@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# LLaMA 7B preset, SimReg Tables 5, 6 and 8.
+set -euo pipefail
+
+MODEL_SIZE=7b
+NUM_LAYERS=32
+NUM_HEADS=32
+HIDDEN_SIZE=4096
+FFN_SIZE=11008
+MICRO_BATCH_SIZE=${MICRO_BATCH_SIZE:-1}
+GLOBAL_BATCH_SIZE=${GLOBAL_BATCH_SIZE:-2048}
+LR=3e-4
+MIN_LR=3e-5
+DEFAULT_COEF=20
+SAVE_INTERVAL=${SAVE_INTERVAL:-2500}
+DISTRIBUTED_OPTIMIZER=1
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/_launch.bash"
