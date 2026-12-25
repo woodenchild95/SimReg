@@ -1,6 +1,6 @@
 # SimReg for LLaMA Pretraining
 
-This repository was streamlined from our original Megatron-LLaMA-based codebase with the assistance of GPT-6.3, retaining only the components necessary for LLaMA pretraining with SimReg.
+This repository was streamlined from our original Megatron-LLaMA-based codebase with the assistance of GPT-6.3, retaining only the components necessary for LLaMA pretraining with SimReg. If you encounter any issues while reproducing our results, please feel free to contact me.
 
 The four launchers use `torchrun` for data-parallel training on one or more nodes. Each GPU holds a full model replica. This demo does not yet support tensor parallelism (TP), pipeline parallelism (PP), or expert parallelism (EP).
 
